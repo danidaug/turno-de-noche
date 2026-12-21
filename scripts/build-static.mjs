@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'dist');
-const SERVER = process.env.TDN_SERVER || 'wss://turno-de-noche.onrender.com';
+const SERVER = process.env.TDN_SERVER || 'wss://turno-de-noche-3klo.onrender.com';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 const copy = (from, to) => fs.cpSync(path.join(ROOT, from), path.join(OUT, to), { recursive: true });
