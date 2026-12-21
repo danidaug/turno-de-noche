@@ -1,0 +1,15 @@
+{
+  "name": "turno-de-noche",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Juego web multijugador de terror en una oficina",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "cannon-es": "^0.20.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

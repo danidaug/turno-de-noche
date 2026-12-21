@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TURNO DE NOCHE</title>
+<link rel="stylesheet" href="style.css">
+<script src="config.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three/build/three.module.js",
+    "three/addons/": "/vendor/three/examples/jsm/",
+    "cannon-es": "/vendor/cannon-es/dist/cannon-es.js"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<canvas id="bloodScreen"></canvas>
+<div id="labels"></div>
+
+<!-- MENÚ -->
+<div id="menu" class="screen">
+  <div class="menu-box">
+    <h1 class="title">TURNO<br>DE NOCHE</h1>
+    <p class="subtitle">Ficha la entrada. Haz tu trabajo. No hagas ruido.</p>
+    <label>Tu nombre<input id="nameInput" maxlength="16" placeholder="Empleado 0451"></label>
+    <label>Código de oficina<input id="roomInput" maxlength="12" placeholder="OFICINA"></label>
+    <label>Calidad gráfica<select id="qualitySel">
+      <option value="auto">Automática</option>
+      <option value="baja">Baja (Raspberry Pi, portátiles)</option>
+      <option value="media">Media</option>
+      <option value="alta">Alta</option>
+    </select></label>
+    <p id="qualityInfo" class="loadState"></p>
+    <button id="joinBtn">FICHAR ENTRADA</button>
+    <p id="loadState" class="loadState">Cargando la oficina…</p>
+    <p class="hint">Se pedirá acceso al micrófono para el chat de voz por proximidad.<br>Usa auriculares. Comparte el código con tus compañeros.</p>
+    <p id="menuError" class="error"></p>
+  </div>
+</div>
+
+<!-- SALA DE ESPERA -->
+<div id="lobby" class="screen hidden">
+  <div class="menu-box">
+    <h2>Oficina <span id="lobbyCode"></span></h2>
+    <ul id="lobbyList"></ul>
+    <label>Tu personaje</label>
+    <div id="charPick" class="charPick"><p class="hint">Cargando personajes…</p></div>
+    <div id="micRow"><span id="micState">Micrófono: —</span> <div class="meter"><div id="lobbyMeter"></div></div></div>
+    <button id="startBtn">EMPEZAR JORNADA</button>
+    <p id="lobbyWait" class="hint">Esperando a que el anfitrión empiece la jornada…</p>
+    <div class="controls">
+      <b>Controles</b>
+      <div><kbd>WASD</kbd> moverse · <kbd>Ratón</kbd> mirar · <kbd>Shift</kbd> correr · <kbd>Espacio</kbd> saltar · <kbd>C</kbd> agacharse</div>
+      <div><kbd>Clic izq</kbd> coger / soltar objetos (cajas, sillas…) · <kbd>Clic der</kbd> lanzar lo que llevas</div>
+      <div><kbd>Q</kbd> sacar la hoja de tareas · <kbd>Tab</kbd> sacar el plano de la oficina</div>
+      <div><kbd>E</kbd> (mantener) hacer tarea · <kbd>F</kbd> linterna · <kbd>M</kbd> silenciar mic · <kbd>T</kbd> chat</div>
+      <div class="warn">El monstruo OYE tu voz. Hablar alto lo atrae. Las tareas hacen ruido.</div>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="clock"><span id="clockTime">09:00</span><small id="quota">0/10 tareas</small></div>
+  <div id="roomName"></div>
+  <ul id="taskList"></ul>
+  <div id="crosshair"></div>
+  <div id="prompt" class="hidden"><div id="promptText"></div><div class="bar"><div id="promptBar"></div></div></div>
+  <div id="stamina"><div id="staminaBar"></div></div>
+  <div id="voice"><span id="micIcon">🎙</span><div class="meter"><div id="hudMeter"></div></div></div>
+  <div id="chatLog"></div>
+  <input id="chatInput" class="hidden" maxlength="140" placeholder="Di algo… (Enter)">
+  <div id="toast"></div>
+  <div id="deadBanner" class="hidden">HAS SIDO DESPEDIDO<small id="specName"></small></div>
+  <canvas id="planMap" class="hidden" width="600" height="600"></canvas>
+  <div id="clickToPlay" class="hidden">Haz clic para continuar</div>
+</div>
+
+<div id="jumpscare" class="hidden"><canvas id="jsCanvas"></canvas></div>
+<div id="flashFace" class="hidden"></div>
+
+<div id="endScreen" class="screen hidden">
+  <div class="menu-box">
+    <h2 id="endTitle"></h2>
+    <p id="endReason"></p>
+    <p class="hint">Volviendo a la sala de espera…</p>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

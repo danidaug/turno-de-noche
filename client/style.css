@@ -1,0 +1,90 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #d8d2c4;
+  font-family: "Courier New", Consolas, monospace; user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#bloodScreen { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+#labels { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+.hidden { display: none !important; }
+
+.screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 20;
+  background: radial-gradient(ellipse at center, rgba(20,8,8,.75) 0%, rgba(0,0,0,.96) 75%); }
+.menu-box { width: min(560px, 92vw); padding: 28px 32px; background: rgba(12,10,9,.92); border: 1px solid #3a2a26;
+  box-shadow: 0 0 60px rgba(120,0,0,.35), inset 0 0 30px rgba(0,0,0,.8); }
+.title { font-size: 64px; line-height: .9; margin: 0 0 8px; letter-spacing: 6px; color: #b3121b;
+  text-shadow: 0 0 18px rgba(255,0,0,.45), 3px 3px 0 #000; animation: flick 6s infinite; }
+@keyframes flick { 0%,92%,100% { opacity: 1 } 93% { opacity: .2 } 94% { opacity: 1 } 96% { opacity: .4 } }
+.subtitle { margin: 0 0 22px; color: #8d857a; font-style: italic; }
+h2 { margin: 0 0 14px; color: #c9c1b3; letter-spacing: 2px; }
+label { display: block; margin: 12px 0; font-size: 13px; color: #8d857a; text-transform: uppercase; letter-spacing: 1px; }
+input { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; font: inherit; font-size: 18px; color: #eee;
+  background: #0b0b0b; border: 1px solid #3c3430; outline: none; }
+input:focus { border-color: #8a1a1a; }
+button { margin-top: 16px; width: 100%; padding: 14px; font: inherit; font-size: 20px; letter-spacing: 3px; cursor: pointer;
+  color: #f0e6e0; background: linear-gradient(#6b0d0d, #3a0505); border: 1px solid #9b1d1d; }
+button:hover { background: linear-gradient(#8a1111, #4a0707); }
+.hint { font-size: 12px; color: #6f685f; margin-top: 14px; }
+.error { color: #ff4a4a; min-height: 1em; }
+#lobbyList { list-style: none; padding: 0; margin: 0 0 10px; }
+#lobbyList li { padding: 6px 10px; margin: 4px 0; background: #151110; border-left: 4px solid; }
+#lobbyList li .host { color: #888; font-size: 12px; }
+#micRow { display: flex; gap: 10px; align-items: center; font-size: 13px; }
+.meter { width: 120px; height: 8px; background: #222; }
+.meter > div { height: 100%; width: 0; background: #59c27a; transition: width .08s; }
+.controls { margin-top: 16px; font-size: 12px; color: #8f887d; line-height: 1.8; }
+.controls .warn { color: #c0392b; margin-top: 4px; }
+kbd { background: #222; border: 1px solid #444; padding: 0 5px; border-radius: 3px; color: #ddd; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+#clock { position: absolute; top: 14px; right: 14px; text-align: center; font-size: 30px;
+  color: #d7392f; text-shadow: 0 0 10px rgba(255,0,0,.6); background: rgba(0,0,0,.55); padding: 4px 18px; border: 1px solid #2a1d1d; }
+#clock small { display: block; font-size: 13px; color: #b9b1a3; text-shadow: none; }
+#roomName { position: absolute; top: 92px; right: 16px; font-size: 14px; color: #888; letter-spacing: 3px; text-transform: uppercase; }
+#taskList { position: absolute; top: 14px; left: 14px; list-style: none; margin: 0; padding: 10px 14px; min-width: 300px; max-width: 46vw;
+  background: rgba(0,0,0,.55); border-left: 3px solid #c8a21a; font-size: 13px; }
+#taskList li { margin: 4px 0; }
+#taskList li.breaker { color: #ff5a4a; }
+#taskList li small { color: #777; }
+#taskList li:before { content: '☐ '; color: #c8a21a; }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: rgba(255,255,255,.35); border-radius: 50%; }
+#prompt { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); text-align: center; font-size: 16px;
+  background: rgba(0,0,0,.6); padding: 8px 14px; }
+#prompt .bar { margin-top: 6px; height: 6px; width: 240px; background: #222; }
+#promptBar { height: 100%; width: 0; background: #c8a21a; }
+#stamina { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: 220px; height: 5px; background: rgba(255,255,255,.08); }
+#staminaBar { height: 100%; width: 100%; background: #9aa; }
+#voice { position: absolute; bottom: 18px; right: 18px; display: flex; gap: 8px; align-items: center; font-size: 20px; }
+#voice.muted #micIcon { opacity: .3; text-decoration: line-through; }
+#chatLog { position: absolute; bottom: 60px; left: 14px; width: 420px; font-size: 14px; }
+#chatLog div { background: rgba(0,0,0,.5); padding: 3px 8px; margin-top: 3px; transition: opacity 1s; }
+#chatLog div.dead { color: #8a8aa0; font-style: italic; }
+#chatInput { position: absolute; bottom: 20px; left: 14px; width: 420px; pointer-events: auto; font-size: 15px; }
+#toast { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-size: 18px; color: #e9d9a0; text-align: center;
+  text-shadow: 0 0 8px #000; }
+#deadBanner { position: absolute; top: 34%; left: 0; right: 0; text-align: center; font-size: 56px; color: #a00; letter-spacing: 8px;
+  text-shadow: 0 0 25px #f00, 4px 4px 0 #000; }
+#deadBanner small { display: block; font-size: 16px; color: #bbb; letter-spacing: 2px; text-shadow: none; margin-top: 10px; }
+#planMap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(600px, 80vh); height: min(600px, 80vh);
+  background: #e9e2cf; border: 10px solid #2a2622; box-shadow: 0 0 40px #000; }
+#clickToPlay { position: absolute; left: 50%; top: 45%; transform: translateX(-50%); font-size: 22px; background: rgba(0,0,0,.7); padding: 12px 22px; }
+.label { position: absolute; transform: translate(-50%, -100%); font-size: 13px; white-space: nowrap; color: #ddd;
+  text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.bubble { position: absolute; transform: translate(-50%, -100%); max-width: 260px; background: rgba(240,235,220,.92); color: #111;
+  padding: 4px 9px; border-radius: 8px; font-size: 13px; white-space: normal; }
+
+#jumpscare { position: fixed; inset: 0; z-index: 30; background: #000; }
+#jsCanvas { width: 100%; height: 100%; display: block; }
+#flashFace { position: fixed; inset: 0; z-index: 29; background-size: cover; background-position: center; mix-blend-mode: screen; opacity: .55; }
+
+.loadState { color: #8a8070; font-size: 12px; margin-top: 10px; min-height: 1em; letter-spacing: 1px; }
+
+select { display: block; width: 100%; margin-top: 6px; padding: 9px 10px; background: #0d0c0a; color: #d8d0c0; border: 1px solid #3a352c; font: inherit; font-size: 14px; text-transform: none; letter-spacing: 0; }
+
+.charPick { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; max-height: 236px; overflow-y: auto; margin: 4px 0 14px; padding: 4px; background: #0b0a08; border: 1px solid #2a261f; }
+.charOpt { padding: 0; margin: 0; background: #16140f; border: 2px solid transparent; cursor: pointer; aspect-ratio: 96 / 150; min-width: 0; }
+.charOpt img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.charOpt:hover { border-color: #5a5040; }
+.charOpt.sel { border-color: #c8a21a; background: #2a2414; }
+.lobbyChar { width: 22px; height: 34px; object-fit: contain; vertical-align: middle; margin-right: 8px; }
+
+/* sin interfaz durante la partida: todo va en la tablilla y el plano de papel */
+#clock, #roomName, #taskList, #stamina, #voice, #crosshair, #planMap, #labels { display: none !important; }

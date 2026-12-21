@@ -1,0 +1,13 @@
+# Servidor del juego (salas, monstruo, tareas, señalización de voz) en Render.
+services:
+  - type: web
+    name: turno-de-noche
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
