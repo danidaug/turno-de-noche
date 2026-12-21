@@ -31,6 +31,15 @@ Comparte la URL `https://….trycloudflare.com` que aparece. El chat de voz va d
 con servidores STUN públicos. En redes muy restrictivas (NAT simétrico) puede no conectar la voz,
 y entonces haría falta un servidor TURN. El chat de texto funciona siempre.
 
+## Jugar online (Vercel + Render)
+
+- **Web:** https://turno-de-noche-virid.vercel.app (Vercel, se reconstruye sola con cada `git push` a `main`).
+- **Servidor del juego:** https://turno-de-noche-3klo.onrender.com (Render, plan gratuito, definido en `render.yaml`).
+  Se duerme tras 15 min sin jugadores; la primera conexión tarda ~1 min en despertarlo (la web lo despierta al abrirse).
+- Vercel ejecuta `scripts/build-static.mjs`, que genera `dist/` con el cliente y escribe en `config.js` la dirección
+  del servidor (variable `TDN_SERVER` o la de Render por defecto). En local `config.js` queda vacío y todo sale de `npm start`.
+- El servidor no puede ir en Vercel: sus conexiones se cortan a los 5 min y las salas viven en memoria.
+
 ## Rendimiento y Raspberry Pi
 
 En el menú hay un selector de **calidad gráfica** (Automática / Baja / Media / Alta). En automático se elige según la
