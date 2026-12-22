@@ -14,14 +14,16 @@ export const ROOM_NAMES = {
   jefe: 'Despacho del jefe', reuniones: 'Sala de reuniones', almacen: 'Almacén', pasillo: 'Planta abierta',
 };
 
+// Las tareas se hacen con las manos sobre aparatos de verdad (client/js/stations.js).
+// min = segundos que como mínimo se tarda desde que alguien toca el aparato (lo comprueba el servidor)
 export const TASK_INFO = {
-  printer: { label: 'Arreglar la copiadora atascada',   time: 4.5, noise: 14 },
-  coffee:  { label: 'Preparar café para el jefe',       time: 4,   noise: 8 },
-  server:  { label: 'Reiniciar el ordenador central',   time: 6,   noise: 10 },
-  report:  { label: 'Escribir el informe trimestral',   time: 6,   noise: 4 },
-  phone:   { label: 'Contestar el teléfono',            time: 3,   noise: 9 },
-  files:   { label: 'Llevar la caja de expedientes al Archivo', time: 0, noise: 0 },
-  breaker: { label: 'Rearmar el cuadro eléctrico',      time: 5,   noise: 12 },
+  printer: { label: 'Arreglar la copiadora atascada',   min: 3.5, noise: 10 },
+  coffee:  { label: 'Preparar café para el jefe',       min: 5,   noise: 6 },
+  server:  { label: 'Reiniciar el ordenador central',   min: 3,   noise: 9 },
+  report:  { label: 'Escribir el informe trimestral',   min: 4,   noise: 3 },
+  phone:   { label: 'Contestar el teléfono',            min: 5,   noise: 5 },
+  files:   { label: 'Llevar la caja de expedientes al Archivo', min: 0, noise: 0 },
+  breaker: { label: 'Rearmar el cuadro eléctrico',      min: 1.5, noise: 12 },
 };
 
 export function mulberry32(seed) {
@@ -223,6 +225,8 @@ function populate(map, R, ri) {
     return { x: cx + dx * off + (-dz) * shift, z: cz + dz * off + dx * shift, r: Math.atan2(-dx, -dz) };
   };
   const addTask = (type, x, z, room) => { tasks.push({ id: taskId++, type, x, z, room }); return tasks[tasks.length - 1]; };
+  // une una tarea con el mueble donde se hace (el cliente monta ahí el aparato manipulable)
+  const link = (f, type, room) => { const tk = addTask(type, f.x, f.z, room); tk.r = f.r; f.task = tk.id; f.taskType = type; return tk; };
   const addProp = (k, x, y, z, r = 0) => { const p = { id: propId++, k, x, y, z, r }; props.push(p); return p; };
   const used = new Set();
   const useTile = (tx, ty) => used.add(tx + ',' + ty);
@@ -265,8 +269,8 @@ function populate(map, R, ri) {
         for (let i = 0; i < 3; i++) {
           const s = takeSpot(tl); if (!s) break;
           const p = againstWall(s[0], s[1], s[2], 0.8);
-          furniture.push({ k: 'copier', ...p });
-          if (i < 2) addTask('printer', p.x, p.z, r.id);
+          const f = { k: 'copier', ...p }; furniture.push(f);
+          if (i < 2) link(f, 'printer', r.id);
         }
         for (let i = 0; i < 2; i++) { const s = takeSpot(tl); if (s) furniture.push({ k: 'cabinet', ...againstWall(s[0], s[1], s[2], 0.66) }); }
         for (let i = 0; i < 5; i++) addProp('box', cx + (R() - .5) * 3, 0.3 + i * 0.45, cz + (R() - .5) * 3, R() * 3);
@@ -274,7 +278,7 @@ function populate(map, R, ri) {
       }
       case 'cafeteria': {
         let s = takeSpot(tl);
-        if (s) { const p = againstWall(s[0], s[1], s[2], 0.7); furniture.push({ k: 'counter', ...p }); addTask('coffee', p.x, p.z, r.id); }
+        if (s) { const p = againstWall(s[0], s[1], s[2], 0.7); const f = { k: 'counter', ...p }; furniture.push(f); link(f, 'coffee', r.id); }
         s = takeSpot(tl); if (s) furniture.push({ k: 'fridge', ...againstWall(s[0], s[1], s[2], 0.8) });
         s = takeSpot(tl); if (s) furniture.push({ k: 'cooler', ...againstWall(s[0], s[1], s[2], 0.5) });
         furniture.push({ k: 'table', x: cx, z: cz, r: 0 });
@@ -286,12 +290,15 @@ function populate(map, R, ri) {
         for (const [tx, ty, d] of wallSpots(tl).slice(0, 8)) {
           for (const sh of [-0.8, 0.8]) {
             const p = againstWall(tx, ty, d, 0.6, sh);
+            if (furniture.some(o => Math.hypot(o.x - p.x, o.z - p.z) < 1.25)) continue; // en las esquinas se pisarían
             furniture.push({ k: n % 2 ? 'mainframe2' : 'mainframe', ...p });
-            if (n < 3 && sh > 0) addTask('server', p.x, p.z, r.id);
             n++;
           }
           useTile(tx, ty);
         }
+        // se trabaja en los que tienen el frente despejado
+        furniture.filter(f => f.k.startsWith('mainframe') && !furniture.some(o => o !== f && Math.hypot(o.x - f.x - Math.sin(f.r) * .8, o.z - f.z - Math.cos(f.r) * .8) < .85))
+          .slice(0, 2).forEach(f => link(f, 'server', r.id));
         break;
       }
       case 'banos': {
@@ -338,7 +345,7 @@ function populate(map, R, ri) {
     map.breaker = { x: (rc.x + 0.2) * T, z: (rc.y + 1.5) * T, room: 0 };
     furniture.push({ k: 'breaker', x: map.breaker.x, z: map.breaker.z, r: Math.PI / 2 });
   }
-  addTask('breaker', map.breaker.x, map.breaker.z, map.breaker.room);
+  link(furniture.find(f => f.k === 'breaker'), 'breaker', map.breaker.room);
   if (!map.archive) { const rc = map.rooms[0]; map.archive = { x: (rc.x + 1) * T, z: (rc.y + 1) * T, radius: 2 }; }
 
   // ---------------- planta abierta
@@ -357,7 +364,7 @@ function populate(map, R, ri) {
       const r = sg > 0 ? 0 : Math.PI;            // el puesto mira hacia +z o -z (donde se sienta el empleado)
       const dz = cz + sg * 0.43;
       furniture.push({ k: 'workstation', x: cx, z: dz, r, variant: R() < 0.12 ? 'typewriter' : (R() < 0.5 ? 'crt' : 'crt2') });
-      deskSpots.push({ x: cx, z: dz, r, room: -1 });
+      deskSpots.push(furniture[furniture.length - 1]);
       if (R() < 0.85) addProp('chair', cx + (R() - .5) * .3, 0.55, dz + sg * 0.85, r + Math.PI + (R() - .5) * .9);
       if (R() < 0.15) addProp('bin', cx + 0.75, 0.3, dz + sg * 0.6);
     }
@@ -381,8 +388,8 @@ function populate(map, R, ri) {
     else if (roll < 0.305) furniture.push({ k: 'clock', ...againstWall(x, y, d, 0.05), y: 2.35 });
     else if (roll < 0.32 && nCopier < 5) {
       nCopier++;
-      const p = againstWall(x, y, d, 0.8); furniture.push({ k: 'copier', ...p });
-      if (nCopier <= 3) addTask('printer', p.x, p.z, -1);
+      const f = { k: 'copier', ...againstWall(x, y, d, 0.8) }; furniture.push(f);
+      if (nCopier <= 3) link(f, 'printer', -1);
     } else continue;
     useTile(x, y);
   }
@@ -391,10 +398,10 @@ function populate(map, R, ri) {
 
   // tareas en escritorios
   shuffle(deskSpots);
-  for (let i = 0; i < 6 && deskSpots.length; i++) { const p = deskSpots.pop(); addTask('report', p.x, p.z, -1); }
-  for (let i = 0; i < 5 && deskSpots.length; i++) { const p = deskSpots.pop(); addTask('phone', p.x, p.z, -1); }
+  for (let i = 0; i < 6 && deskSpots.length; i++) { const f = deskSpots.pop(); if (f.variant === 'typewriter') f.variant = 'crt'; link(f, 'report', -1); }
+  for (let i = 0; i < 5 && deskSpots.length; i++) { link(deskSpots.pop(), 'phone', -1); }
   const boss = computers.find(c => c.boss);
-  if (boss) addTask('report', boss.x, boss.z, boss.room);
+  if (boss) link(furniture.find(f => f.k === 'bossdesk'), 'report', boss.room);
   // cajas de expedientes
   shuffle(filesTiles);
   for (let i = 0; i < Math.min(10, Math.max(4, filesTiles.length)); i++) {

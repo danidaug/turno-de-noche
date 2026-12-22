@@ -37,6 +37,8 @@ export class ViewModel {
     this.sway = V(); this.lastYaw = null; this.lastPitch = null;
     this.target = null; // 'clip' | 'map' | null
     this.arms = null;
+    this.reach = null; // { R, L (puntos del mundo), grip, soft }: manos que van hacia algo del escenario
+    this.rk = { Left: 0, Right: 0 }; this.rp = { Left: V(-.3, -.6, -.15), Right: V(.3, -.6, -.15) }; this.grip = .3;
     // capa propia: justo antes de dibujar los objetos en mano se borra la profundidad de la escena
     const clr = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)),
       new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false }));
@@ -188,7 +190,13 @@ export class ViewModel {
     const itQ = it.g.getWorldQuaternion(new THREE.Quaternion());
     for (const s of ['Left', 'Right']) {
       const an = it.anchors[s];
-      const T = an.getWorldPosition(V());
+      this.solveArm(s, an.getWorldPosition(V()), an.userData.finger.clone().applyQuaternion(itQ), an.userData.palm.clone().applyQuaternion(itQ), an.userData.curl.clone().applyQuaternion(itQ), 1, camQ);
+    }
+  }
+  // un brazo: muñeca en T, dedos hacia fin, palma y cierre de la mano (grip 0 abierta .. 1 puño)
+  solveArm(s, T, fin, palm, curl, grip, camQ) {
+    const A = this.arms;
+    {
       const S = A.bones[s + 'Arm'].getWorldPosition(V());
       // IK de dos huesos: codo hacia abajo y hacia fuera
       const toT = T.clone().sub(S); let d = toT.length(); const dir = toT.divideScalar(d || 1);
@@ -201,16 +209,48 @@ export class ViewModel {
       const E2 = A.bones[s + 'ForeArm'].getWorldPosition(V());
       this.aimW(s + 'ForeArm', s + 'Hand', T.clone().sub(E2));
       // mano: dedos y palma según el agarre
-      const fin = an.userData.finger.clone().applyQuaternion(itQ);
-      const palm = an.userData.palm.clone().applyQuaternion(itQ);
-      const curl = an.userData.curl.clone().applyQuaternion(itQ);
       this.aimW(s + 'Hand', s + 'HandIndex1', fin);
       this.rollW(s + 'Hand', s + 'HandIndex1', A.palm[s], palm);
       // dedos que se cierran alrededor del borde
-      this.aimW(s + 'HandIndex1', s + 'HandIndex2', fin.clone().addScaledVector(curl, .9));
-      this.aimW(s + 'HandIndex2', s + 'HandIndex3', fin.clone().multiplyScalar(.3).add(curl));
-      this.aimW(s + 'HandIndex3', s + 'HandIndex4', fin.clone().multiplyScalar(-.3).add(curl));
+      this.aimW(s + 'HandIndex1', s + 'HandIndex2', fin.clone().addScaledVector(curl, .9 * grip));
+      this.aimW(s + 'HandIndex2', s + 'HandIndex3', fin.clone().multiplyScalar(1 - .7 * grip).addScaledVector(curl, grip));
+      this.aimW(s + 'HandIndex3', s + 'HandIndex4', fin.clone().multiplyScalar(1 - 1.3 * grip).addScaledVector(curl, grip));
     }
+  }
+
+  // manos hacia un punto del escenario (en su propia capa: si está lejos se acorta el brazo en la misma dirección)
+  poseReach(dt) {
+    const A = this.arms; if (!A) return false;
+    const cam = this.camera; let any = false;
+    for (const [s, k] of [['Left', 'L'], ['Right', 'R']]) {
+      const p = this.reach?.[k];
+      this.rk[s] += ((p ? this.reach.soft ?? 1 : 0) - this.rk[s]) * Math.min(1, dt * (p ? 11 : 8));
+      if (p) { const c = cam.worldToLocal(p.clone()); if (this.rk[s] < .08) this.rp[s].copy(c); else this.rp[s].lerp(c, Math.min(1, dt * 22)); }
+      if (this.rk[s] > .02) any = true;
+    }
+    this.grip += ((this.reach?.grip ?? .3) - this.grip) * Math.min(1, dt * 14);
+    A.root.visible = any; if (!any) return false;
+    for (const k in A.rest) A.bones[k].quaternion.copy(A.rest[k]);
+    cam.updateMatrixWorld(true);
+    const camQ = cam.getWorldQuaternion(new THREE.Quaternion());
+    for (const s of ['Left', 'Right']) {
+      if (this.rk[s] <= .02) continue;
+      const sg = s === 'Left' ? -1 : 1, c = this.rp[s].clone(), sh = cam.worldToLocal(A.bones[s + 'Arm'].getWorldPosition(V()));
+      let l = c.length(); const max = A.lenU + A.lenF - .01; if (l > .62) c.multiplyScalar(.62 / l), l = .62;
+      const fin = c.clone().sub(V(sg * .2, -.24, .05)).normalize(); fin.x -= sg * .15; fin.normalize();
+      while (l > .25 && c.clone().addScaledVector(fin, -.12).distanceTo(sh) > max) { c.multiplyScalar((l - .02) / l); l -= .02; } // hasta donde llega el brazo
+      const rest = V(sg * .34, -.62, -.12), k = ease(Math.min(1, this.rk[s])), q = (v) => v.normalize().applyQuaternion(camQ);
+      const side = this.reach?.pose; // de lado, pulgar arriba: agarrar una taza o el auricular
+      if (side && s === 'Right') {
+        const f = side === 'ear' ? V(-.35, .3, -.85) : V(-.42, .12, -.9);
+        const w = rest.lerp(this.rp[s].clone().add(side === 'ear' ? V(.05, -.05, .09) : V(.09, -.01, .06)), k);
+        this.solveArm(s, cam.localToWorld(w), q(f), q(V(-1, 0, .1)), q(V(-1, 0, .25)), this.grip, camQ);
+        continue;
+      }
+      const T = cam.localToWorld(rest.lerp(c.addScaledVector(fin, -.12), k));
+      this.solveArm(s, T, q(fin), q(V(-sg * .5, -.85, 0)), q(V(-sg * .35, -.9, -.1)), this.grip * .5, camQ);
+    }
+    return true;
   }
 
   toggle(which) { this.target = this.target === which ? null : which; return this.target; }
@@ -255,11 +295,13 @@ export class ViewModel {
       it.g.rotation.x += this.sway.y * .4;
       if (fear > .5) { const f = (fear - .5) * .006; it.g.position.x += (Math.random() - .5) * f; it.g.position.y += (Math.random() - .5) * f; }
     }
-    this.clearer.visible = !!shown;
-    this.poseArms(shown);
+    let reaching = false;
+    if (shown) { this.rk.Left = this.rk.Right = 0; this.poseArms(shown); }
+    else reaching = this.poseReach(dt);
+    this.clearer.visible = !!shown || reaching;
     // brillo: lo da la linterna (o lo poco que haya sin ella)
     this.level += (light - this.level) * Math.min(1, dt * 12);
-    if (shown) for (const m of this.mats) m.color.copy(m.userData.base).multiplyScalar(this.level);
+    if (shown || reaching) for (const m of this.mats) m.color.copy(m.userData.base).multiplyScalar(this.level);
     return !!shown;
   }
 

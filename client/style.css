@@ -46,10 +46,6 @@ kbd { background: #222; border: 1px solid #444; padding: 0 5px; border-radius: 3
 #taskList li small { color: #777; }
 #taskList li:before { content: '☐ '; color: #c8a21a; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: rgba(255,255,255,.35); border-radius: 50%; }
-#prompt { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); text-align: center; font-size: 16px;
-  background: rgba(0,0,0,.6); padding: 8px 14px; }
-#prompt .bar { margin-top: 6px; height: 6px; width: 240px; background: #222; }
-#promptBar { height: 100%; width: 0; background: #c8a21a; }
 #stamina { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: 220px; height: 5px; background: rgba(255,255,255,.08); }
 #staminaBar { height: 100%; width: 100%; background: #9aa; }
 #voice { position: absolute; bottom: 18px; right: 18px; display: flex; gap: 8px; align-items: center; font-size: 20px; }

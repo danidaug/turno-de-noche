@@ -76,15 +76,14 @@ El servidor (`npm start`) también funciona en la propia Pi.
 | Shift | correr (gasta aguante) |
 | Espacio | saltar |
 | C | agacharse (más lento, el monstruo te ve peor) |
-| Clic izq. | coger / soltar lo que miras (cajas, sillas, papeleras, trozos de compañeros…) |
+| Clic izq. | tus manos: coger, soltar y pulsar lo que miras; **mantenlo y mueve el ratón** para abrir, tirar o accionar |
 | Clic der. | lanzar lo que llevas (hace ruido) |
 | Q | sacar / guardar la tablilla con la hoja de tareas (hora, cuota, tareas tachadas) |
 | Tab | sacar / guardar el plano de la oficina (tareas marcadas con su número y dónde estás tú) |
-| E (mantener) | hacer la tarea |
 | F | linterna |
 | M | silenciar micrófono |
 | T | chat de texto (solo lo leen los que estén cerca) |
-| Rueda | distancia de cámara |
+| Teclado | en el ordenador, escribir de verdad (clic para levantarte) |
 
 ## Cómo funciona
 
@@ -93,10 +92,17 @@ El servidor (`npm start`) también funciona en la propia Pi.
   persianas, filas de escritorios con monitores CRT y tabiques sueltos que forman un laberinto. Alrededor hay salas
   (recepción, archivo, copiadoras, cafetería, ordenadores centrales, baños, despacho del jefe, reuniones, almacén).
   Todos los clientes generan el mismo mapa con la misma semilla.
-- **Tareas**: arreglar copiadoras, café, reiniciar el ordenador central, informes, teléfonos que suenan, y llevar
-  cajas de expedientes **a mano** (clic para cogerlas) hasta el círculo amarillo del Archivo. Hay que llegar a
-  la cuota antes de las 17:00.
-- **Apagones**: la corriente cae de vez en cuando; alguien tiene que rearmar el cuadro eléctrico.
+- **Tareas con las manos**, sin teclas de acción, textos ni barras. La única pista es que tu mano se estira hacia lo que
+  puedes tocar; lo demás lo dicen los aparatos (pilotos, pegatinas, sonido). Hay que llegar a la cuota antes de las 17:00.
+  - *Copiadora*: abre la tapa, arranca los tres papeles, cierra y pulsa el botón verde.
+  - *Café*: pon la taza bajo la máquina, pulsa el botón rojo, espera a que se llene y déjala en la bandeja del jefe.
+  - *Ordenador central*: baja la palanca, sube los interruptores 1, 2 y 3, y sube la palanca.
+  - *Informe*: siéntate al ordenador y escribe el texto de la pantalla. Si te equivocas, pita.
+  - *Teléfono*: descuelga, escucha hasta que quede solo el tono y cuelga.
+  - *Expedientes*: lleva la caja y **suéltala** dentro del círculo pintado en el suelo del Archivo.
+  - Todo hace ruido, y más si eres brusco. Los demás ven cada aparato como lo dejas y pueden terminar lo que empezaste.
+- **Apagones**: la corriente cae de vez en cuando; hay que abrir el cuadro eléctrico, subir los interruptores caídos y
+  empujar la palanca general. Si queda alguno sin subir, salta un chispazo.
 - **El monstruo** (IA en el servidor): deambula, investiga ruidos y persigue lo que ve. **Oye tu micrófono**: si
   hablas alto viene. Las tareas, correr y los golpes de objetos también hacen ruido. Repta con su animación y pasos
   procedurales (manos y pies plantados con IK), gira la cabeza hacia ti y apaga las luces a su paso.
@@ -136,6 +142,7 @@ server/server.js     servidor HTTP + WebSocket: salas, turno, tareas, IA del mon
 shared/map.js        generador procedural de la oficina + búsqueda de caminos, visión y rayos (cliente y servidor)
 client/index.html    interfaz
 client/js/main.js    bucle de juego, red, cámara, controles, tareas, sustos, HUD
+client/js/stations.js aparatos de las tareas: piezas que se agarran, arrastran o pulsan, y su estado sincronizado
 client/js/world.js   geometría de la oficina, luces, atrezo GLB instanciado, físicas (cannon-es), objetos sincronizados
 client/js/assets.js  carga de los GLB y utilidades de huesos (apuntar huesos, IK de dos huesos)
 client/js/player.js  personajes, cápsula física, animación procedural y primera persona

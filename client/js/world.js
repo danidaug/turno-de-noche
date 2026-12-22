@@ -202,7 +202,7 @@ function parts(k, f) {
       glb('desk', 0, 0, 0, 0, 1, 1, 1);
       if (f.variant === 'typewriter') glb('typewriter', 0, .76, .02, 0);
       else { crt(0, .76, -.12); keyboard(0, .76, .22); }
-      clutter();
+      if (f.task == null) clutter();
       add('colbox', 0, .38, 0, 1.82, .76, .84);
       break;
     case 'bossdesk':
@@ -228,6 +228,7 @@ function parts(k, f) {
     case 'exit': glb('exit', 0, f.y ?? 2.5, 0, 0); glb('exit', 0, f.y ?? 2.5, 0, Math.PI); break;
     case 'poster': add('poster' + ((f.v ?? 0) % 6), 0, f.y ?? 1.6, 0, .55, .75, .01, true, .55, .75); break;
     case 'copier':
+      if (f.task != null) { add('colbox', 0, .48, 0, 1.0, .96, .66); break; } // la monta stations.js, con tapa y papeles
       add('beige', 0, .45, 0, 1.0, .9, .66); add('beige2', 0, .93, -.05, 1.0, .06, .56);
       add('dark', -.2, .97, .2, .4, .03, .14, true); add('paper', .62, .7, 0, .26, .02, .32, true);
       add('beige2', .55, .66, 0, .14, .04, .4, true); add('red', -.38, .97, .24, .04, .02, .03, true);
@@ -235,8 +236,7 @@ function parts(k, f) {
       break;
     case 'counter':
       add('wood', 0, .45, 0, 1.9, .9, .7); add('white', 0, .92, 0, 1.95, .04, .74, true);
-      glb('coffee', -.45, .94, -.05, 0); glb('mug', .1, .94, .1); glb('mug', .25, .94, .05, 2);
-      add('white', .5, 1.09, -.05, .5, .3, .35);
+      if (f.task == null) { glb('coffee', -.45, .94, -.05, 0); glb('mug', .1, .94, .1); glb('mug', .25, .94, .05, 2); add('white', .5, 1.09, -.05, .5, .3, .35); }
       add('colbox', 0, .5, 0, 1.95, 1.0, .74);
       break;
     case 'fridge': add('white', 0, .9, 0, .8, 1.8, .75); add('dark', .33, 1.1, .38, .03, .5, .03, true); break;
@@ -248,7 +248,7 @@ function parts(k, f) {
       for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if (Math.random() < .7) add(Math.random() < .3 ? 'crateB' : 'cardboard', -.5 + j * .5, .25 + i * .48, .05, .4, .3, .35, true);
       break;
     case 'pillar': add('wall', 0, WALL_H / 2, 0, .62, WALL_H, .62, false, 3, WALL_H); break;
-    case 'breaker': add('metal', 0, 1.4, 0, .6, .8, .2); add('label_peligro', 0, 1.4, .105, .5, .3, .01, true); add('red', .2, 1.7, .11, .06, .06, .03, true); break;
+    case 'breaker': if (f.task != null) { add('colbox', 0, 1.4, 0, .6, .8, .2); break; } add('metal', 0, 1.4, 0, .6, .8, .2); add('label_peligro', 0, 1.4, .105, .5, .3, .01, true); add('red', .2, 1.7, .11, .06, .06, .03, true); break;
   }
   return [P, M];
 }
@@ -430,9 +430,9 @@ export function buildWorld(map, scene, physics) {
       for (const m of list) addBatch(cellKey(m.elements[12], m.elements[14]), part.material, cast, part.geometry, m);
     }
   }
-  // zona de entrega del archivo
+  // zona de entrega del archivo: línea pintada en el suelo (solo se ve si hay luz)
   const ring = new THREE.Mesh(new THREE.RingGeometry(map.archive.radius - .12, map.archive.radius, 48),
-    new THREE.MeshBasicMaterial({ color: 0xc8a21a, transparent: true, opacity: .55, depthWrite: false }));
+    stdMat({ color: 0x9a7f22, roughness: .9, transparent: true, opacity: .8, depthWrite: false }));
   ring.rotation.x = -Math.PI / 2; ring.position.set(map.archive.x, .02, map.archive.z);
   group.add(ring);
   disposables.push(ring.geometry, ring.material);

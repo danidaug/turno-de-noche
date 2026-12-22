@@ -281,31 +281,31 @@ export function ding() {
   }
 }
 
-// ruido de trabajo mientras se hace una tarea (impresora, teclado, café…)
-const work = { type: null, loop: null, last: 0, to: 0, beep: 0 };
-function stopWork() { work.loop?.stop(.25); work.loop = null; work.type = null; }
-export function workTick(type, pos) {
+// ruidos de manejar aparatos (stations.js)
+export function clack(pos, vol = .4, freq = 1000) { // clic seco de botón, interruptor o plástico
+  if (!audio.ctx) return;
+  const ctx = audio.ctx, t = now(), n = noiseSrc(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  f.type = 'bandpass'; f.frequency.value = freq * (.9 + Math.random() * .2); f.Q.value = 1.5; env(g, t, .001, vol, .05);
+  n.connect(f).connect(g).connect(out(pos)); n.start(t, Math.random()); n.stop(t + .08);
+}
+export function key(pos, enter) { clack(pos, enter ? .5 : .32, enter ? 1300 : 2200); clack(pos, .2, 500); }
+export function buzz(pos, vol = 1) { // pitido de error del aparato
+  if (!audio.ctx) return;
+  const ctx = audio.ctx, t = now(), o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'square'; o.frequency.value = 210; g.gain.setValueAtTime(.09 * vol, t); g.gain.setValueAtTime(0, t + .22 * vol + .04);
+  o.connect(g).connect(out(pos)); o.start(t); o.stop(t + .4);
+}
+export function crumple(pos, vol = .4) { // papel arrugándose
   if (!audio.ctx) return;
   const ctx = audio.ctx, t = now();
-  const START = { printer: 'copier_jam', phone: 'phone_pickup', breaker: 'breaker', server: 'server_boot' };
-  const LOOP = { report: 'typing', printer: 'copier_run', coffee: 'coffee' };
-  if (hasSample(START[type] || LOOP[type])) {
-    if (work.type !== type || t - work.last > .7) { // empieza una tarea
-      stopWork(); work.type = type;
-      if (START[type]) play(START[type], pos, { vol: type === 'breaker' ? .9 : .6, ref: 2 });
-      if (LOOP[type]) work.loop = play(LOOP[type], pos, { vol: .5, ref: 2, loop: true, rate: 1, delay: START[type] ? 1.2 : 0 });
-    }
-    if (type === 'server' && t - work.beep > 1.6) { work.beep = t; play('server_beep', pos, { vol: .4, ref: 2, delay: .8 }); }
-    work.last = t;
-    clearTimeout(work.to); work.to = setTimeout(stopWork, 650);
-    return;
-  }
-  if (type === 'report') { for (let i = 0; i < 4; i++) { const tt = t + Math.random() * .2; const n = noiseSrc(); const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 3000; const g = ctx.createGain(); env(g, tt, .001, .08, .02); n.connect(f).connect(g).connect(out(pos)); n.start(tt, Math.random()); n.stop(tt + .04); } return; }
-  const n = noiseSrc(); const f = ctx.createBiquadFilter();
-  f.type = 'bandpass'; f.frequency.value = { printer: 900, coffee: 400, server: 2200, breaker: 150, phone: 600 }[type] || 700; f.Q.value = 2;
-  const g = ctx.createGain(); env(g, t, .02, type === 'printer' ? .3 : .15, .2);
-  n.connect(f).connect(g).connect(out(pos)); n.start(t, Math.random()); n.stop(t + .3);
-  if (type === 'printer' && Math.random() < .5) thud(pos, .25, 120);
+  for (let i = 0; i < 5; i++) { const s = t + i * .03 + Math.random() * .03, n = noiseSrc(), f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'highpass'; f.frequency.value = 1500 + Math.random() * 3000; env(g, s, .003, vol * (.3 + Math.random() * .7), .04); n.connect(f).connect(g).connect(out(pos)); n.start(s, Math.random()); n.stop(s + .07); }
+}
+let dialOsc = null;
+export function dial(on) { // tono de línea en el auricular
+  if (dialOsc) { try { dialOsc.o.stop(); } catch { } dialOsc.g.disconnect(); dialOsc = null; }
+  if (!on || !audio.ctx) return;
+  const o = audio.ctx.createOscillator(), g = audio.ctx.createGain(); o.frequency.value = 425; g.gain.value = .05;
+  o.connect(g).connect(audio.sfx); o.start(); dialOsc = { o, g };
 }
 
 export function powerDown(on) {

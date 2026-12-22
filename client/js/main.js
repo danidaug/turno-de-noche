@@ -3,7 +3,7 @@ import * as CANNON from 'cannon-es';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { generateMap, lineOfSight, raycast3, roomNameAt, TILE, WALL_H, TASK_INFO, ROOM_NAMES } from '/shared/map.js';
+import { generateMap, lineOfSight, raycast3, roomNameAt, TILE, WALL_H, ROOM_NAMES } from '/shared/map.js';
 import { createPhysics, buildWorld, G } from './world.js';
 import { LocalPlayer, RemotePlayer, characterList, BODY_H } from './player.js';
 import { renderCharacterThumbs } from './charpreview.js';
@@ -11,6 +11,7 @@ import { MonsterView, renderMonsterPortrait } from './monster.js';
 import { ASSETS, loadAssets } from './assets.js';
 import { DeathScene } from './death.js';
 import { ViewModel } from './viewmodel.js';
+import { Stations } from './stations.js';
 import { Gore, ScreenBlood } from './gore.js';
 import { Voice } from './voice.js';
 import * as A from './audio.js';
@@ -103,10 +104,10 @@ const S = {
   phase: 'menu', myId: null, myName: '', myColor: '#c0392b', host: null, players: new Map(),
   map: null, world: null, physics: null, me: null, remotes: new Map(), monster: null, phantom: null, gore: null, mVoice: null,
   tasks: [], done: 0, quota: 0, shift: 720, time: 0, flashOn: true, power: true,
-  fear: 0, flashT: 0, shake: 0, spect: 0, deadAt: null, progress: 0, progTask: null, deaths: [],
+  fear: 0, flashT: 0, shake: 0, spect: 0, deadAt: null, stations: null, deaths: [],
 };
 const cam = { yaw: Math.PI, pitch: -0.1, dist: 3, pivot: V() };
-const input = { f: 0, b: 0, l: 0, r: 0, sprint: 0, jump: 0, crouch: 0, interact: 0 };
+const input = { f: 0, b: 0, l: 0, r: 0, sprint: 0, jump: 0, crouch: 0 };
 const screenBlood = new ScreenBlood($('bloodScreen'));
 let ws = null;
 const net = { send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); } };
@@ -195,7 +196,8 @@ function onMessage(m) {
     }
     case 'start': startGame(m); break;
     case 'tick': onTick(m); break;
-    case 'tasks': S.tasks = m.active; S.done = m.done; S.quota = m.quota; syncSheet(); break;
+    case 'tasks': S.tasks = m.active; S.done = m.done; S.quota = m.quota; S.stations?.sync(S.tasks); syncSheet(); break;
+    case 'tstate': S.stations?.remote(m.id, m.s); { const t = S.tasks.find(t => t.id === m.id); if (t) t.s = m.s; } break;
     case 'taskDone':
       { const r = sheet.rows.find(r => r.id === m.id); if (r && !r.done) { r.done = true; r.strike = 0; sheet.dirty = true; } }
       A.ding(); break;
@@ -203,7 +205,7 @@ function onMessage(m) {
     case 'power': setPower(m.on); break;
     case 'kill': onKill(m); break;
     case 'spotted': onSpotted(m); break;
-    case 'roar': if (S.monster) { A.roar({ x: m.x, y: 2, z: m.z }, .9); toast('Algo se ha despertado en la oficina…', 4); } break;
+    case 'roar': if (S.monster) { A.roar({ x: m.x, y: 2, z: m.z }, .9); } break;
     case 'scare': doScare(m.kind); break;
     case 'owner': onOwner(m); break;
     case 'prop': onPropMsg(m); break;
@@ -265,6 +267,8 @@ async function startGame(m) {
   };
   S.phantom = new MonsterView(scene, S.map, { phantom: true }); S.phantom.setVisible(false);
   S.mVoice = A.monsterVoice();
+  S.stations = new Stations({ map: S.map, scene, camera, send: (m) => net.send(m), noise: sendNoise, powered: () => S.power });
+  S.stations.sync(S.tasks);
   sheet.rows = []; syncSheet();
   vm.setCharacter(S.me.mesh);
   vm.showAllForCompile(true);
@@ -274,8 +278,7 @@ async function startGame(m) {
   screenBlood.clear();
   $('lobby').classList.add('hidden'); $('endScreen').classList.add('hidden');
   $('hud').classList.remove('hidden'); $('deadBanner').classList.add('hidden');
-  toast('09:00 — Ficha la entrada. [Q] hoja de tareas · [Tab] plano de la oficina', 7);
-  setTimeout(() => toast('No hagas ruido. Algo vive en los pasillos.', 5), 6500);
+  setTimeout(() => { if (S.phase === 'playing' && S.me?.alive && !vm.showing) toggleHeld('clip'); }, 1600); // empiezas mirando la hoja
   drawPlanBase();
   lockPointer();
 }
@@ -342,6 +345,7 @@ function cleanupGame() {
   S.clockSnd?.stop(); S.clockSnd = null; S.chairSnd?.stop(); S.chairSnd = null; A.stopMusic();
   S.remotes.forEach(r => r.dispose()); S.remotes.clear();
   S.me?.destroy(); S.me = null;
+  S.stations?.dispose(); S.stations = null; vm.reach = null;
   S.world?.dispose(); S.world = null;
   S.gore?.dispose(); S.gore = null;
   S.monster?.dispose(); S.monster = null;
@@ -367,7 +371,7 @@ function setPower(on, silent) {
   if (!S.world) return;
   S.power = on;
   S.world.setPower(on);
-  if (!silent) { A.powerDown(on); toast(on ? 'Se ha restablecido la corriente.' : '¡APAGÓN! Alguien tiene que rearmar el cuadro eléctrico.', 5); }
+  if (!silent) A.powerDown(on);
 }
 
 // ------------------------------------------------------------------ muerte y gore
@@ -384,7 +388,6 @@ function onKill(m) {
     r.alive = false;
     startDeath(r.mesh, false, m);
   } else if (r) { r.alive = false; r.mesh.setVisible(false); }
-  toast(`☠ ${m.name} ha sido despedido.`, 5);
 }
 
 function startDeath(char, local, m, done) {
@@ -399,13 +402,12 @@ function startDeath(char, local, m, done) {
 
 function killLocal(spectatorOnly, banner = true) {
   const me = S.me;
-  me.alive = false;
-  me.releaseAll();
+  me.alive = false; me.using = false;
+  me.releaseAll(); S.stations?.letGo();
   S.deadAt = me.pose ? me.pose.pos.clone() : V(S.map.spawn.x, 1, S.map.spawn.z);
   me.body.position.set(0, -80, 0); me.body.velocity.set(0, 0, 0); me.body.type = CANNON.Body.STATIC;
   if (spectatorOnly) me.mesh.setVisible(false);
   if (banner) $('deadBanner').classList.remove('hidden');
-  $('prompt').classList.add('hidden');
   if (spectatorOnly) $('deadBanner').firstChild.textContent = 'ESPECTADOR';
 }
 
@@ -482,7 +484,7 @@ function updateProps(dt) {
     // entrega de expedientes (el dueño, o cualquiera cercano si nadie la controla)
     if (prop.k === 'files' && S.me?.alive && S.me.pose && (prop.owner === S.myId || (prop.owner == null && S.me.pose.pos.distanceTo(prop.mesh.position) < 5))) {
       const ar = S.map.archive;
-      if (Math.hypot(b.position.x - ar.x, b.position.z - ar.z) < ar.radius && b.position.y < 1.6) {
+      if (Math.hypot(b.position.x - ar.x, b.position.z - ar.z) < ar.radius && b.position.y < 1.6 && !held.has(prop) && b.velocity.lengthSquared() < .3) { // hay que dejarla dentro, no basta con pasar
         const task = S.tasks.find(t => t.type === 'files' && t.prop === prop.id);
         if (task && !prop.delivering) { prop.delivering = true; net.send({ t: 'task', id: task.id }); setTimeout(() => prop.delivering = false, 2000); }
       }
@@ -552,7 +554,6 @@ function onSpotted(m) {
   if (m.id === S.myId) {
     A.sting(.55); S.shake = .5; S.flashT = .25;
     if (S.monster) A.screech({ x: S.monster.pos.x, y: 1.8, z: S.monster.pos.z }, .7, 1.4);
-    toast('¡TE HA VISTO! ¡CORRE!', 2.5);
   } else if (S.monster && camera.position.distanceTo(S.monster.pos) < 25) {
     A.screech({ x: S.monster.pos.x, y: 1.8, z: S.monster.pos.z }, .5, 1.2);
   }
@@ -592,10 +593,14 @@ function backToLobby() {
 }
 
 // ------------------------------------------------------------------ entrada
-const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch', ControlLeft: 'crouch', KeyE: 'interact' };
+const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch', ControlLeft: 'crouch' };
 addEventListener('keydown', (e) => {
   if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
   if (S.phase !== 'playing') return;
+  if (S.stations?.focused) { // escribiendo en el ordenador: el teclado es el del juego
+    if (e.key !== 'Escape' && !/^F\d/.test(e.key)) { e.preventDefault(); S.stations.key(e); }
+    return;
+  }
   if (keymap[e.code]) { input[keymap[e.code]] = 1; e.preventDefault(); }
   if (e.code === 'KeyF' && !e.repeat) { S.flashOn = !S.flashOn; A.thud(null, .08, 400); }
   if (e.code === 'KeyM' && !e.repeat) { voice.setMuted(!voice.muted); $('voice').classList.toggle('muted', voice.muted); toast(voice.muted ? 'Micrófono silenciado' : 'Micrófono activo', 1.5); }
@@ -613,14 +618,24 @@ canvas.addEventListener('mousedown', (e) => {
   if (document.pointerLockElement !== canvas) { lockPointer(); return; }
   if (!S.me?.alive) { if (e.button === 0) S.spect++; return; }
   if (vm.showing) { vm.hide(); A.paper(.25); return; } // con la tablilla o el plano en la mano, el clic los guarda
-  if (e.button === 0) { if (S.me.hold) S.me.drop(false); else S.me.tryGrab(cam); }
+  if (S.stations?.focused) { S.stations.letGo(); return; } // te levantas del teclado
+  if (e.button === 0) {
+    if (S.me.hold) S.me.drop(false);
+    else if (S.stations?.press()) { if (S.stations.focused) clearInput(); }
+    else if (!S.stations?.carrying) S.me.tryGrab(cam);
+  }
   if (e.button === 2 && S.me.hold) { S.me.drop(true, cam); sendNoise(S.me.pose.pos.x, S.me.pose.pos.z, 5); }
 });
+addEventListener('mouseup', (e) => { if (e.button === 0) S.stations?.endDrag(); });
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement !== canvas) { S.stations?.endDrag(); if (S.stations?.focused) S.stations.letGo(); } });
 addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
-  cam.yaw -= e.movementX * 0.0024;
-  cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - e.movementY * 0.0024));
+  let k = 0.0024;
+  if (S.stations?.dragging) { S.stations.move(e.movementX, e.movementY); k *= .12; } // el ratón mueve lo que tienes agarrado
+  else if (S.stations?.focused) k *= .1;
+  cam.yaw -= e.movementX * k;
+  cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch - e.movementY * k));
 });
 addEventListener('wheel', (e) => { cam.dist = Math.max(1.6, Math.min(5, cam.dist + Math.sign(e.deltaY) * .3)); });
 
@@ -766,18 +781,23 @@ function loop() {
 
   // cámara
   updateCamera(dt);
+  camera.updateMatrixWorld();
+  updateHands(dt);
   A.setListener(camera);
   updateHeld(dt);
 
   // linternas
   if (me.alive && me.pose) {
-    const aim = V(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
+    const aim = S.stations?.focused ? camera.getWorldDirection(V()) : V(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
     const hp = camera.position;
+    // al trabajar en un aparato la linterna se acerca a la vista y abre el haz: de cerca alumbra justo lo que manejas
+    nearK += ((S.stations?.near ? 1 : 0) - nearK) * Math.min(1, dt * 5);
     const right = V(-Math.cos(cam.yaw), 0, Math.sin(cam.yaw));
-    flashlight.position.copy(hp).addScaledVector(right, .25).add(V(0, -.1, 0)).addScaledVector(aim, .25);
-    flashlight.target.position.copy(hp).addScaledVector(aim, 10);
+    flashlight.position.copy(hp).addScaledVector(right, .25 - nearK * .19).add(V(0, -.1 + nearK * .16, 0)).addScaledVector(aim, .25 - nearK * .4);
+    flashlight.target.position.copy(hp).addScaledVector(aim, 10 - nearK * 9);
+    flashlight.angle = .48 + nearK * .22;
     const flick = S.power ? 1 : (Math.random() < .02 ? .2 : 1);
-    flashlight.intensity = S.flashOn ? 55 * flick : 0;
+    flashlight.intensity = S.flashOn ? (55 - nearK * (S.stations?.focused ? 51 : 40)) * flick : 0;
   } else flashlight.intensity = 0;
   const rlist = [...S.remotes.values()].filter(r => r.alive && r.flash && r.pose)
     .sort((a, b) => a.pose.pos.distanceToSquared(camera.position) - b.pose.pos.distanceToSquared(camera.position));
@@ -823,10 +843,7 @@ function loop() {
 
   // teléfonos sonando
   ringT -= dt;
-  if (ringT <= 0) { ringT = 3.5; for (const t of S.tasks) if (t.type === 'phone') A.ring({ x: t.x, y: 1, z: t.z }); }
-
-  // interacción con tareas
-  updateInteraction(dt);
+  if (ringT <= 0) { ringT = 3.5; for (const t of S.tasks) if (t.type === 'phone' && S.stations?.ringing(t.id)) A.ring({ x: t.x, y: 1, z: t.z }); }
 
   // voz por proximidad
   for (const id of voice.peers.keys()) {
@@ -883,7 +900,8 @@ function updateCamera(dt) {
 }
 
 // primera persona: ojos del personaje, balanceo al andar y agacharse suave
-let bobT = 0;
+let bobT = 0, leanK = 0, focusK = 0, nearK = 0;
+const lean = V(), focusEye = V(), focusLook = V();
 function firstPerson(me, dt) {
   if (cam.pitch < -1.15 && !me.alive) cam.pitch = -1.15;
   const eye = me.eyePos(cam);
@@ -893,9 +911,21 @@ function firstPerson(me, dt) {
   const side = Math.cos(bobT) * .03 * sp;
   eye.x += -Math.cos(cam.yaw) * side; eye.z += Math.sin(cam.yaw) * side;
   // rozar el techo bajo no: la cámara nunca atraviesa paredes porque va dentro del cuerpo
+  // te inclinas hacia lo que tienes agarrado
+  const dr = S.stations?.dragging; leanK += ((dr ? 1 : 0) - leanK) * Math.min(1, dt * 7);
+  if (dr) { const h = dr.st.handPos(dr).sub(eye), l = h.length(); lean.copy(h).multiplyScalar(Math.max(0, Math.min(.4, l - .85)) / l); }
+  if (leanK > .01) eye.addScaledVector(lean, leanK);
   camera.position.copy(eye);
   const dir = V(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch));
   camera.lookAt(eye.clone().add(dir));
+  // sentado al ordenador: la cara a un palmo de la pantalla
+  const fs = S.stations?.focused; focusK += ((fs ? 1 : 0) - focusK) * Math.min(1, dt * 6);
+  if (fs) { const f = fs.def.eye(); focusEye.copy(f.eye); focusLook.copy(f.look); }
+  if (focusK > .01) {
+    const k = focusK * focusK * (3 - 2 * focusK), q0 = camera.quaternion.clone();
+    camera.position.lerp(focusEye, k); camera.lookAt(focusLook);
+    camera.quaternion.slerpQuaternions(q0, camera.quaternion.clone(), k);
+  }
   camera.rotation.z += Math.sin(bobT) * .006 * sp;
   if (S.shake > 0) {
     S.shake = Math.max(0, S.shake - dt);
@@ -904,35 +934,25 @@ function firstPerson(me, dt) {
   if (S.fear > .6) camera.rotation.z += (Math.random() - .5) * (S.fear - .6) * .05;
 }
 
-function updateInteraction(dt) {
-  const me = S.me;
-  const pr = $('prompt');
-  if (!me.alive || !me.pose) { pr.classList.add('hidden'); return; }
-  const p = me.pose.pos;
-  let best = null, bd = 2.4;
-  for (const t of S.tasks) {
-    if (t.type === 'files') continue;
-    const d = Math.hypot(t.x - p.x, t.z - p.z);
-    if (d < bd) { bd = d; best = t; }
+// las manos: la única pista de lo que se puede tocar es que tu mano se estira hacia ello
+let grabT = 0, grabProp = null;
+function updateHands(dt) {
+  const me = S.me, st = S.stations; if (!st) return;
+  const can = me.alive && !!me.pose && !me.hold && !vm.showing && S.phase === 'playing';
+  if (me.hold && st.busy) st.letGo();
+  const o = camera.position, d = me.aimDir(cam);
+  st.update(dt, o, d, can);
+  me.using = st.busy;
+  if (!me.alive || vm.showing) { vm.reach = null; return; }
+  let r = st.hands();
+  if (me.hold) { // llevas algo: una mano a cada lado
+    const p = me.hold.prop.mesh.position, w = me.hold.prop.k === 'bin' ? .17 : .27, x = -Math.cos(cam.yaw), z = Math.sin(cam.yaw);
+    r = { R: V(p.x + x * w, p.y, p.z + z * w), L: V(p.x - x * w, p.y, p.z - z * w), grip: .45 };
+  } else if (!r && can) {
+    grabT -= dt; if (grabT <= 0) { grabT = .1; grabProp = me.lookAt(cam); }
+    if (grabProp) { const p = grabProp.mesh.position; r = { R: V(p.x, p.y + .12, p.z), grip: .15, soft: .7 }; }
   }
-  // pista para las cajas
-  const holdingFiles = me.heldProps().find(pp => pp.k === 'files');
-  if (!best) {
-    S.progress = 0; S.progTask = null;
-    if (holdingFiles) { pr.classList.remove('hidden'); $('promptText').textContent = 'Lleva la caja al círculo amarillo del Archivo'; $('promptBar').style.width = '0%'; }
-    else pr.classList.add('hidden');
-    return;
-  }
-  if (S.progTask !== best.id) { S.progTask = best.id; S.progress = 0; }
-  pr.classList.remove('hidden');
-  $('promptText').textContent = `Mantén [E]: ${best.label}`;
-  if (input.interact && document.activeElement?.tagName !== 'INPUT') {
-    S.progress += dt / best.time;
-    workT -= dt; if (workT <= 0) { workT = .3; A.workTick(best.type, { x: best.x, y: 1, z: best.z }); }
-    noiseWorkT -= dt; if (noiseWorkT <= 0) { noiseWorkT = 1; sendNoise(best.x, best.z, TASK_INFO[best.type].noise * .6); }
-    if (S.progress >= 1) { net.send({ t: 'task', id: best.id }); S.progress = 0; S.tasks = S.tasks.filter(t => t !== best); syncSheet(); }
-  } else S.progress = Math.max(0, S.progress - dt * .5);
-  $('promptBar').style.width = (S.progress * 100) + '%';
+  vm.reach = r;
 }
 
 const hudCache = {};

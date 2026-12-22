@@ -91,7 +91,7 @@ wss.on('connection', (ws) => {
     if (room.host === me.id) room.host = room.players.keys().next().value ?? null;
     if (room.players.size === 0) { rooms.delete(room.code); return; }
     broadcast(room, lobbyInfo(room));
-    if (room.phase === 'playing') checkEnd(room);
+    if (room.phase === 'playing') { releaseHeld(room, me.id); checkEnd(room); }
   });
 });
 
@@ -117,8 +117,23 @@ function handle(room, me, m) {
       if (!g || !me.alive) break;
       const task = g.active.find(t => t.id === m.id);
       if (!task) break;
-      if (Math.hypot(task.x - me.x, task.z - me.z) > 4.5 && task.type !== 'files') break;
+      if (task.type === 'files') { // la caja tiene que estar de verdad en el archivo
+        const p = g.propPos.get(task.prop), ar = g.map.archive;
+        if (!p || Math.hypot(p[0] - ar.x, p[2] - ar.z) > ar.radius + .4) break;
+      } else {
+        if (Math.hypot(task.x - me.x, task.z - me.z) > 4.5) break;
+        if (task.t0 == null || g.time - task.t0 < TASK_INFO[task.type].min) break; // nadie arregla nada sin tocarlo
+      }
       completeTask(room, task, me);
+      break;
+    }
+    case 'tstate': { // estado del aparato (puertas, palancas, papeles…): se guarda y se reparte a los demás
+      if (!g || !me.alive || !Array.isArray(m.s) || m.s.length > 12 || !m.s.every(Number.isFinite)) break;
+      const task = g.active.find(t => t.id === m.id);
+      if (!task || Math.hypot(task.x - me.x, task.z - me.z) > 5) break;
+      task.t0 ??= g.time;
+      task.s = m.s; task.by = me.id;
+      broadcast(room, { t: 'tstate', id: task.id, s: m.s }, me);
       break;
     }
     case 'claim': // propiedad de un objeto físico
@@ -128,6 +143,7 @@ function handle(room, me, m) {
       break;
     case 'prop':
       if (!g || g.propOwner.get(m.id) !== me.id) break;
+      if (Array.isArray(m.d) && m.d.length === 7 && m.d.every(Number.isFinite)) g.propPos.set(m.id, m.d);
       broadcast(room, { t: 'prop', id: m.id, d: m.d, rest: !!m.rest }, me);
       if (m.rest) g.propOwner.delete(m.id);
       break;
@@ -160,7 +176,7 @@ function startGame(room) {
   const far = [...map.rooms].sort((a, b) => Math.hypot(b.cx - rc.cx, b.cy - rc.cy) - Math.hypot(a.cx - rc.cx, a.cy - rc.cy))[0];
   const g = room.game = {
     seed, map, R, time: 0, done: 0, quota: Math.min(16, 8 + room.players.size * 2),
-    active: [], cooldown: new Map(), propOwner: new Map(), noises: [], kills: 0, blackout: false, blackoutTimer: 90 + R() * 60,
+    active: [], cooldown: new Map(), propOwner: new Map(), propPos: new Map(), noises: [], kills: 0, blackout: false, blackoutTimer: 90 + R() * 60,
     scareTimer: 25, nextTaskId: 1000,
     monster: { x: (far.cx + 0.5) * TILE, z: (far.cy + 0.5) * TILE, y: 1.7, yaw: 0, state: 'dormant', path: [], target: null,
       lastSeen: null, lostTimer: 0, stateTimer: 0, speed: 0, chaseId: null, idle: 0, feed: 0 },
@@ -190,7 +206,7 @@ function spawnTask(room) {
   const pref = pool.filter(t => !(counts[t.type] >= 2));
   const src = (pref.length ? pref : pool)[Math.floor(g.R() * (pref.length ? pref : pool).length)];
   const task = { id: g.nextTaskId++, src: src.id, type: src.type, x: src.x, z: src.z, room: src.room, prop: src.prop,
-    label: TASK_INFO[src.type].label, time: TASK_INFO[src.type].time };
+    label: TASK_INFO[src.type].label };
   g.active.push(task);
   broadcast(room, { t: 'tasks', active: g.active, done: g.done, quota: g.quota });
   if (task.type === 'phone') broadcast(room, { t: 'ring', x: task.x, z: task.z, id: task.id });
@@ -205,7 +221,7 @@ function completeTask(room, task, who) {
     g.blackoutTimer = 100 + g.R() * 80;
     broadcast(room, { t: 'power', on: true });
   } else g.done++;
-  if (task.type === 'files') broadcast(room, { t: 'respawnProp', id: task.prop });
+  if (task.type === 'files') { g.propPos.delete(task.prop); broadcast(room, { t: 'respawnProp', id: task.prop }); }
   addNoise(g, task.x, task.z, TASK_INFO[task.type].noise, who.id);
   broadcast(room, { t: 'taskDone', id: task.id, by: who.name, type: task.type });
   broadcast(room, { t: 'tasks', active: g.active, done: g.done, quota: g.quota });
@@ -377,10 +393,19 @@ function updateMonster(room, dt) {
   m.y += (wantY - m.y) * Math.min(1, dt * 1.5);
 }
 
+// quien muere o se va suelta lo que tuviera en la mano (la taza vuelve a la encimera, el teléfono queda colgado)
+function releaseHeld(room, id) {
+  for (const t of room.game?.active || []) {
+    if (t.by !== id || (t.type !== 'coffee' && t.type !== 'phone') || t.s?.[0] !== 1) continue;
+    t.s = t.type === 'coffee' ? [0, ...t.s.slice(1)] : [0, 0];
+    broadcast(room, { t: 'tstate', id: t.id, s: t.s });
+  }
+}
+
 function killPlayer(room, p) {
   const g = room.game, m = g.monster;
   if (!p.alive) return;
-  p.alive = false;
+  p.alive = false; releaseHeld(room, p.id);
   g.kills++;
   m.feed = 6.4; m.state = 'feed'; m.path = []; m.chaseId = null; m.speed = 0;
   m.yaw = Math.atan2(p.x - m.x, p.z - m.z);
@@ -399,7 +424,7 @@ function updateEvents(room, dt) {
       g.blackout = true;
       broadcast(room, { t: 'power', on: false });
       const b = g.map.tasks.find(t => t.type === 'breaker');
-      const task = { id: g.nextTaskId++, src: b.id, type: 'breaker', x: b.x, z: b.z, room: b.room, label: TASK_INFO.breaker.label, time: TASK_INFO.breaker.time };
+      const task = { id: g.nextTaskId++, src: b.id, type: 'breaker', x: b.x, z: b.z, room: b.room, label: TASK_INFO.breaker.label };
       g.active.push(task);
       broadcast(room, { t: 'tasks', active: g.active, done: g.done, quota: g.quota });
     }

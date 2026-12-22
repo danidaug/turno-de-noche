@@ -282,6 +282,7 @@ export class LocalPlayer {
     this.speed = 0;
     this.pose = null;
     this.hold = null;  // { prop, dist }
+    this.using = false; // manejando un aparato (los demás te ven con los brazos por delante)
     this.eye = V();
     this._ray = new CANNON.RaycastResult();
   }
@@ -326,11 +327,7 @@ export class LocalPlayer {
   aimDir(cam, out = V()) { return out.set(Math.sin(cam.yaw) * Math.cos(cam.pitch), Math.sin(cam.pitch), Math.cos(cam.yaw) * Math.cos(cam.pitch)); }
   tryGrab(cam) {
     if (!this.alive || this.hold) return false;
-    const e = this.eyePos(cam), d = this.aimDir(cam);
-    const from = new CANNON.Vec3(e.x, e.y, e.z), to = new CANNON.Vec3(e.x + d.x * 2.6, e.y + d.y * 2.6, e.z + d.z * 2.6);
-    const r = new CANNON.RaycastResult();
-    this.physics.raycastClosest(from, to, { collisionFilterMask: G.PROP | G.WORLD, skipBackfaces: true }, r);
-    const prop = r.hasHit && r.body?.prop;
+    const r = this._look(cam), prop = r.hasHit && r.body?.prop;
     if (!prop) return false;
     this.onGrab?.(prop);
     const pb = prop.body;
@@ -338,6 +335,14 @@ export class LocalPlayer {
     pb.wakeUp();
     this.hold = { prop, dist: Math.max(1.05, Math.min(1.7, r.distance)) };
     return true;
+  }
+  lookAt(cam) { const r = this._look(cam); return (r.hasHit && r.body?.prop) || null; } // objeto suelto al alcance de la mano
+  _look(cam) {
+    const e = this.eyePos(cam), d = this.aimDir(cam);
+    const from = new CANNON.Vec3(e.x, e.y, e.z), to = new CANNON.Vec3(e.x + d.x * 2.6, e.y + d.y * 2.6, e.z + d.z * 2.6);
+    const r = new CANNON.RaycastResult();
+    this.physics.raycastClosest(from, to, { collisionFilterMask: G.PROP | G.WORLD, skipBackfaces: true }, r);
+    return r;
   }
   drop(throwIt, cam) {
     const h = this.hold; if (!h) return;
@@ -379,14 +384,14 @@ export class LocalPlayer {
     const feet = V(pos.x, pos.y - BODY_H, pos.z);
     const head = V(pos.x, feet.y + (EYE_H + (EYE_CROUCH - EYE_H) * this.crouchK) + .08, pos.z);
     this.pose = { pos, feet, head, yaw: this.yaw, aimYaw: this.yaw, aimPitch: this.pitch, speed: this.speed, crouch: this.crouch,
-      air: this.airT > .15, hold: !!this.hold, phase: this.walkPhase };
+      air: this.airT > .15, hold: !!this.hold || this.using, phase: this.walkPhase };
     if (this.alive) this.mesh.setPose({ feet, yaw: this.yaw, speed: this.speed, crouch: this.crouch, air: this.airT > .15, pitch: this.pitch, hold: !!this.hold, phase: this.walkPhase, t: performance.now() / 1000 });
   }
 
   netState(cam, flash) {
     const p = this.pose; if (!p) return null;
     const r = (v) => Math.round(v * 100) / 100;
-    const flags = (flash ? 1 : 0) | (this.crouch ? 2 : 0) | (this.speed > 4 ? 4 : 0) | (this.hold ? 8 : 0) | (p.air ? 16 : 0);
+    const flags = (flash ? 1 : 0) | (this.crouch ? 2 : 0) | (this.speed > 4 ? 4 : 0) | (this.hold || this.using ? 8 : 0) | (p.air ? 16 : 0);
     return [r(p.feet.x), r(p.feet.y), r(p.feet.z), r(this.yaw), r(this.pitch), r(this.speed), flags];
   }
 
